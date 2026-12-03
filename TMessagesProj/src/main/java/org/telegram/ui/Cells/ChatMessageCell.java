@@ -32,6 +32,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.BlendMode;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -20402,9 +20403,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
         if (antiDeleteOverlayPaint == null) {
             antiDeleteOverlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            antiDeleteOverlayPaint.setColor(0xFFFFFFFF);
-            antiDeleteOverlayPaint.setAlpha(120);
-            antiDeleteOverlayPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DIFFERENCE));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                antiDeleteOverlayPaint.setColor(0xFFFFFFFF);
+                antiDeleteOverlayPaint.setAlpha(120);
+                antiDeleteOverlayPaint.setBlendMode(BlendMode.DIFFERENCE);
+            } else {
+                antiDeleteOverlayPaint.setColor(0x55FF7043);
+                antiDeleteOverlayPaint.setAlpha(120);
+            }
         }
         final int save = canvas.save();
         canvas.clipRect(bounds);
