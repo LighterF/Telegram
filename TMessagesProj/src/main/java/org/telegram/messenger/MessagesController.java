@@ -9286,6 +9286,14 @@ public class MessagesController extends BaseController implements NotificationCe
         return inputWallPaper;
     }
 
+    public boolean isMessageRemotelyDeleted(long dialogId, int mid) {
+        return getMessagesStorage().isMessageRemotelyDeleted(dialogId, mid);
+    }
+
+    public void markMessagesRemotelyDeleted(long dialogId, ArrayList<Integer> ids) {
+        getMessagesStorage().markMessagesAsDeletedRemote(dialogId, ids);
+    }
+
     public void markDialogMessageAsDeleted(long dialogId, ArrayList<Integer> messages) {
         ArrayList<MessageObject> objs = dialogMessage.get(dialogId);
         if (objs != null) {
@@ -18482,7 +18490,14 @@ public class MessagesController extends BaseController implements NotificationCe
             if (BuildVars.LOGS_ENABLED && baseUpdate != null) {
                 FileLog.d("process update " + baseUpdate.getClass().getSimpleName());
             }
-            if (baseUpdate instanceof TL_update.TL_updateDeleteMessages || baseUpdate instanceof TL_update.TL_updateDeleteChannelMessages || baseUpdate instanceof TL_update.TL_updateChannelAvailableMessages) {
+            if (baseUpdate instanceof TL_update.TL_updateDeleteMessages) {
+                getMessagesStorage().markMessagesAsDeletedRemote(0, ((TL_update.TL_updateDeleteMessages) baseUpdate).messages);
+                continue;
+            } else if (baseUpdate instanceof TL_update.TL_updateDeleteChannelMessages) {
+                TL_update.TL_updateDeleteChannelMessages update = (TL_update.TL_updateDeleteChannelMessages) baseUpdate;
+                getMessagesStorage().markMessagesAsDeletedRemote(-update.channel_id, update.messages);
+                continue;
+            } else if (baseUpdate instanceof TL_update.TL_updateChannelAvailableMessages) {
                 continue;
             }
             if (baseUpdate instanceof TL_update.TL_updateNewMessage || baseUpdate instanceof TL_update.TL_updateNewChannelMessage || baseUpdate instanceof TL_update.TL_updateNewScheduledMessage) {

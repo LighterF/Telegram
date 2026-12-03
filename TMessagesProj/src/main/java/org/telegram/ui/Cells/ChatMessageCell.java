@@ -1109,6 +1109,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private ImageReceiver photoImage;
     private ImageReceiver blurredPhotoImage;
     private ColorMatrixColorFilter fancyBlurFilter;
+    private Paint antiDeleteOverlayPaint;
     private AvatarDrawable contactAvatarDrawable;
     private Drawable locationLoadingThumb;
     private Drawable gradientDrawable;
@@ -20360,6 +20361,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (delegate == null || delegate.canDrawOutboundsContent() || transitionParams.messageEntering || getAlpha() != 1f) {
             drawOutboundsContent(canvas);
         }
+        if (isRemotelyDeleted()) {
+            drawAntiDeleteOverlay(canvas);
+        }
         updateSelectionTextPosition();
 
         if (restoreToSponosoredAlpha != -1) {
@@ -20367,6 +20371,46 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
 
         canvas.restoreToCount(restore);
+    }
+
+    private boolean isRemotelyDeleted() {
+        if (currentMessageObject == null) {
+            return false;
+        }
+        final MessagesController controller = MessagesController.getInstance(currentAccount);
+        if (controller.isMessageRemotelyDeleted(currentMessageObject.getDialogId(), currentMessageObject.getId())) {
+            return true;
+        }
+        if (currentMessagesGroup != null && currentMessagesGroup.messages != null) {
+            for (int a = 0, n = currentMessagesGroup.messages.size(); a < n; a++) {
+                MessageObject object = currentMessagesGroup.messages.get(a);
+                if (object != null && controller.isMessageRemotelyDeleted(object.getDialogId(), object.getId())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private void drawAntiDeleteOverlay(Canvas canvas) {
+        if (currentMessageObject == null || currentBackgroundDrawable == null || !drawBackground) {
+            return;
+        }
+        final Rect bounds = currentBackgroundDrawable.getBounds();
+        if (bounds == null || bounds.isEmpty()) {
+            return;
+        }
+        if (antiDeleteOverlayPaint == null) {
+            antiDeleteOverlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            antiDeleteOverlayPaint.setColor(0xFFFFFFFF);
+            antiDeleteOverlayPaint.setAlpha(120);
+            antiDeleteOverlayPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DIFFERENCE));
+        }
+        final int save = canvas.save();
+        canvas.clipRect(bounds);
+        final float radius = dp(SharedConfig.bubbleRadius);
+        canvas.drawRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom, radius, radius, antiDeleteOverlayPaint);
+        canvas.restoreToCount(save);
     }
 
     public void drawBackgroundInternal(Canvas canvas, boolean fromParent) {

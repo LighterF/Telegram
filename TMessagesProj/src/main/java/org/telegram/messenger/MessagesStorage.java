@@ -69,6 +69,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -118,7 +120,7 @@ public class MessagesStorage extends BaseController {
         }
     }
 
-    public final static int LAST_DB_VERSION = 179;
+    public final static int LAST_DB_VERSION = 180;
     private boolean databaseMigrationInProgress;
     public boolean showClearDatabaseAlert;
 
@@ -128,6 +130,87 @@ public class MessagesStorage extends BaseController {
     public static final int FORUM_TYPE_BOT = 1 << 3;
 
     private final LongSparseIntArray dialogIsForumTyped = new LongSparseIntArray();
+
+    private final ConcurrentHashMap<Long, Set<Integer>> antiDeleteMarked = new ConcurrentHashMap<>();
+
+    public boolean isMessageRemotelyDeleted(long dialogId, int mid) {
+        Set<Integer> set = antiDeleteMarked.get(dialogId);
+        return set != null && set.contains(mid);
+    }
+
+    private Set<Integer> getAntiDeleteSet(long dialogId) {
+        Set<Integer> set = antiDeleteMarked.get(dialogId);
+        if (set == null) {
+            set = Collections.newSetFromMap(new ConcurrentHashMap<Integer, Boolean>());
+            Set<Integer> existing = antiDeleteMarked.putIfAbsent(dialogId, set);
+            if (existing != null) {
+                set = existing;
+            }
+        }
+        return set;
+    }
+
+    private void loadAntiDeleteMarked() {
+        antiDeleteMarked.clear();
+        try {
+            SQLiteCursor cursor = database.queryFinalized("SELECT uid, mid FROM deleted_messages_v1");
+            while (cursor.next()) {
+                getAntiDeleteSet(cursor.longValue(0)).add(cursor.intValue(1));
+            }
+            cursor.dispose();
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    public void markMessagesAsDeletedRemote(long dialogId, ArrayList<Integer> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
+        storageQueue.postRunnable(() -> {
+            try {
+                ArrayList<Long> dialogIds = new ArrayList<>();
+                if (dialogId != 0) {
+                    dialogIds.add(dialogId);
+                } else {
+                    String in = TextUtils.join(",", ids);
+                    SQLiteCursor cursor = database.queryFinalized(String.format(Locale.US, "SELECT DISTINCT uid FROM messages_v2 WHERE mid IN(%s) AND is_channel = 0", in));
+                    while (cursor.next()) {
+                        long did = cursor.longValue(0);
+                        if (!dialogIds.contains(did)) {
+                            dialogIds.add(did);
+                        }
+                    }
+                    cursor.dispose();
+                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT DISTINCT uid FROM messages_topics WHERE mid IN(%s) AND uid > 0", in));
+                    while (cursor.next()) {
+                        long did = cursor.longValue(0);
+                        if (!dialogIds.contains(did)) {
+                            dialogIds.add(did);
+                        }
+                    }
+                    cursor.dispose();
+                }
+                SQLitePreparedStatement state = database.executeFast("INSERT OR IGNORE INTO deleted_messages_v1 VALUES(?, ?)");
+                for (int a = 0, n = dialogIds.size(); a < n; a++) {
+                    long did = dialogIds.get(a);
+                    Set<Integer> set = getAntiDeleteSet(did);
+                    for (int b = 0, m = ids.size(); b < m; b++) {
+                        int mid = ids.get(b);
+                        set.add(mid);
+                        state.requery();
+                        state.bindLong(1, did);
+                        state.bindInteger(2, mid);
+                        state.step();
+                    }
+                }
+                state.dispose();
+                AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.antiDeleteMessagesUpdated, dialogId));
+            } catch (Exception e) {
+                checkSQLException(e);
+            }
+        });
+    }
 
 
     public static MessagesStorage getInstance(int num) {
@@ -386,6 +469,7 @@ public class MessagesStorage extends BaseController {
                 }
             }
             databaseCreated = true;
+            loadAntiDeleteMarked();
         } catch (Exception e) {
             FileLog.e(e);
             if (openTries < 3 && e.getMessage() != null && e.getMessage().contains("malformed")) {
@@ -464,6 +548,7 @@ public class MessagesStorage extends BaseController {
             "scheduled_messages_v2",
             "quick_replies",
             "messages_v2",
+            "deleted_messages_v1",
             "download_queue",
             "user_contacts_v7",
             "user_phones_v7",
@@ -559,6 +644,7 @@ public class MessagesStorage extends BaseController {
         database.executeFast("CREATE INDEX IF NOT EXISTS reply_to_idx_messages_v2 ON messages_v2(mid, reply_to_message_id);").stepThis().dispose();
         database.executeFast("CREATE INDEX IF NOT EXISTS idx_to_reply_messages_v2 ON messages_v2(reply_to_message_id, mid);").stepThis().dispose();
         database.executeFast("CREATE INDEX IF NOT EXISTS uid_mid_groupid_messages_v2 ON messages_v2(uid, mid, group_id);").stepThis().dispose();
+        database.executeFast("CREATE TABLE deleted_messages_v1(uid INTEGER, mid INTEGER, PRIMARY KEY(uid, mid))").stepThis().dispose();
 
         database.executeFast("CREATE TABLE saved_dialogs(did INTEGER, date INTEGER, last_mid INTEGER, pinned INTEGER, flags INTEGER, folder_id INTEGER, last_mid_group INTEGER, count INTEGER, forumChatId INTEGER, unread_count INTEGER, max_read_id INTEGER, read_outbox INTEGER, PRIMARY KEY (did, forumChatId))").stepThis().dispose();
         database.executeFast("CREATE INDEX IF NOT EXISTS date_idx_4_saved_dialogs ON saved_dialogs(date);").stepThis().dispose();
