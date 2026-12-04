@@ -403,8 +403,16 @@ public class PushListenerController {
                             int storyId = custom.getInt("story_id");
                             NotificationsController.getInstance(currentAccount).processDeleteStory(dialogId, storyId);
                         } else if ("MESSAGE_DELETED".equals(loc_key)) {
+                            String messages = custom.getString("messages");
+                            String[] messagesArgs = messages.split(",");
+                            ArrayList<Integer> ids = new ArrayList<>();
+                            for (int a = 0; a < messagesArgs.length; a++) {
+                                ids.add(Utilities.parseInt(messagesArgs[a]));
+                            }
+                            long did = dialogId != 0 ? dialogId : (channel_id != 0 ? -channel_id : 0);
+                            MessagesController.getInstance(currentAccount).markMessagesRemotelyDeleted(did, ids);
                             if (BuildVars.LOGS_ENABLED) {
-                                FileLog.d(tag + " ignoring " + loc_key + " for dialogId = " + dialogId + " mids = " + custom.getString("messages"));
+                                FileLog.d(tag + " keeping " + loc_key + " for dialogId = " + dialogId + " mids = " + TextUtils.join(",", ids));
                             }
                         } else if ("READ_REACTION".equals(loc_key)) {
                             String messages = custom.getString("messages");

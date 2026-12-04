@@ -1698,6 +1698,11 @@ public class DatabaseMigrationHelper {
             database.executeFast("PRAGMA user_version = 179").stepThis().dispose();
             version = 179;
         }
+        if (version == 179) {
+            database.executeFast("CREATE TABLE IF NOT EXISTS deleted_messages_v1(uid INTEGER, mid INTEGER, PRIMARY KEY(uid, mid))").stepThis().dispose();
+            database.executeFast("PRAGMA user_version = 180").stepThis().dispose();
+            version = 180;
+        }
 
         return version;
     }

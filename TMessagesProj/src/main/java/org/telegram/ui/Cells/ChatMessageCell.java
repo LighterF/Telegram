@@ -20369,6 +20369,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         canvas.restoreToCount(restore);
     }
 
+    private boolean isRemotelyDeleted() {
+        return currentMessageObject != null
+                && MessagesController.getInstance(currentAccount)
+                        .isMessageRemotelyDeleted(currentMessageObject.getDialogId(), currentMessageObject.getId());
+    }
+
     public void drawBackgroundInternal(Canvas canvas, boolean fromParent) {
         drawBackgroundInternal(canvas, fromParent, false);
     }
@@ -23971,6 +23977,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     Theme.chat_timePaint.setColor(getThemedColor(drawSelectionBackground ? Theme.key_chat_inTimeSelectedText : Theme.key_chat_inTimeText));
                 }
             }
+        }
+        if (isRemotelyDeleted()) {
+            Theme.chat_timePaint.setColor(0xFFFF3B30);
         }
         if (getTransitionParams().animateDrawingTimeAlpha) {
             alpha *= getTransitionParams().animateChangeProgress;
