@@ -32,7 +32,6 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
-import android.graphics.BlendMode;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -1110,7 +1109,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private ImageReceiver photoImage;
     private ImageReceiver blurredPhotoImage;
     private ColorMatrixColorFilter fancyBlurFilter;
-    private Paint antiDeleteOverlayPaint;
     private AvatarDrawable contactAvatarDrawable;
     private Drawable locationLoadingThumb;
     private Drawable gradientDrawable;
@@ -20362,9 +20360,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (delegate == null || delegate.canDrawOutboundsContent() || transitionParams.messageEntering || getAlpha() != 1f) {
             drawOutboundsContent(canvas);
         }
-        if (isRemotelyDeleted()) {
-            drawAntiDeleteOverlay(canvas);
-        }
         updateSelectionTextPosition();
 
         if (restoreToSponosoredAlpha != -1) {
@@ -20375,48 +20370,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     private boolean isRemotelyDeleted() {
-        if (currentMessageObject == null) {
-            return false;
-        }
-        final MessagesController controller = MessagesController.getInstance(currentAccount);
-        if (controller.isMessageRemotelyDeleted(currentMessageObject.getDialogId(), currentMessageObject.getId())) {
-            return true;
-        }
-        if (currentMessagesGroup != null && currentMessagesGroup.messages != null) {
-            for (int a = 0, n = currentMessagesGroup.messages.size(); a < n; a++) {
-                MessageObject object = currentMessagesGroup.messages.get(a);
-                if (object != null && controller.isMessageRemotelyDeleted(object.getDialogId(), object.getId())) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private void drawAntiDeleteOverlay(Canvas canvas) {
-        if (currentMessageObject == null || currentBackgroundDrawable == null || !drawBackground) {
-            return;
-        }
-        final Rect bounds = currentBackgroundDrawable.getBounds();
-        if (bounds == null || bounds.isEmpty()) {
-            return;
-        }
-        if (antiDeleteOverlayPaint == null) {
-            antiDeleteOverlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                antiDeleteOverlayPaint.setColor(0xFFFFFFFF);
-                antiDeleteOverlayPaint.setAlpha(120);
-                antiDeleteOverlayPaint.setBlendMode(BlendMode.DIFFERENCE);
-            } else {
-                antiDeleteOverlayPaint.setColor(0x55FF7043);
-                antiDeleteOverlayPaint.setAlpha(120);
-            }
-        }
-        final int save = canvas.save();
-        canvas.clipRect(bounds);
-        final float radius = dp(SharedConfig.bubbleRadius);
-        canvas.drawRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom, radius, radius, antiDeleteOverlayPaint);
-        canvas.restoreToCount(save);
+        return currentMessageObject != null
+                && MessagesController.getInstance(currentAccount)
+                        .isMessageRemotelyDeleted(currentMessageObject.getDialogId(), currentMessageObject.getId());
     }
 
     public void drawBackgroundInternal(Canvas canvas, boolean fromParent) {
@@ -24021,6 +23977,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     Theme.chat_timePaint.setColor(getThemedColor(drawSelectionBackground ? Theme.key_chat_inTimeSelectedText : Theme.key_chat_inTimeText));
                 }
             }
+        }
+        if (isRemotelyDeleted()) {
+            Theme.chat_timePaint.setColor(0xFFFF3B30);
         }
         if (getTransitionParams().animateDrawingTimeAlpha) {
             alpha *= getTransitionParams().animateChangeProgress;
