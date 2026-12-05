@@ -1281,6 +1281,7 @@
     <string name="NoScheduledMessages">No scheduled messages yet...</string>
     <string name="From">From</string>
     <string name="FromFormatted">From %1$s</string>
+    <string name="MessagesFromUser">Messages from %1$s</string>
     <string name="SearchFrom">from:</string>
     <string name="NoRecent">No recent</string>
     <string name="Message">Message</string>

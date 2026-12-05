@@ -1247,6 +1247,7 @@ public class ChatActivity extends BaseFragment implements
 
     public final static int OPTION_VIEW_STATISTICS = 115;
     public final static int OPTION_WELCOME_REVERT = 116;
+    public final static int OPTION_MESSAGES_FROM_USER = 117;
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,
@@ -34185,6 +34186,14 @@ public class ChatActivity extends BaseFragment implements
                 }
                 break;
             }
+            case OPTION_MESSAGES_FROM_USER: {
+                final long fromId = selectedObject.getFromChatId();
+                final TLRPC.User fromUser = fromId > 0 ? getMessagesController().getUser(fromId) : null;
+                if (fromUser != null) {
+                    AndroidUtilities.runOnUIThread(() -> openSearchWithUser(fromUser), 200);
+                }
+                break;
+            }
             case OPTION_STATISTICS: {
                 presentFragment(new MessageStatisticActivity(selectedObject));
                 break;
@@ -45781,6 +45790,22 @@ public class ChatActivity extends BaseFragment implements
             }
         }
 
+        TLRPC.User messagesFromUser = null;
+        if (
+            chatMode == MODE_DEFAULT && !isEphemeral && currentChat != null &&
+            (threadMessageId == 0 || isTopic) &&
+            (!ChatObject.isChannel(currentChat) || currentChat.megagroup) &&
+            selectedObject != null
+        ) {
+            final long fromId = selectedObject.getFromChatId();
+            if (fromId > 0) {
+                final TLRPC.User fromUser = getMessagesController().getUser(fromId);
+                if (fromUser != null && !UserObject.isDeleted(fromUser) && !UserObject.isService(fromUser.id) && !UserObject.isReplyUser(fromUser.id)) {
+                    messagesFromUser = fromUser;
+                }
+            }
+        }
+
         final @DrawableRes int deleteIconRes;
         if (selectedObject.isPaidSuggestedPostProtected()) {
             deleteIconRes = R.drawable.menu_delete_paid;
@@ -45813,6 +45838,11 @@ public class ChatActivity extends BaseFragment implements
                     items.add(LocaleController.getString(R.string.Reply));
                     options.add(OPTION_REPLY);
                     icons.add(R.drawable.menu_reply);
+                }
+                if (messagesFromUser != null) {
+                    items.add(LocaleController.formatString(R.string.MessagesFromUser, UserObject.getUserName(messagesFromUser)));
+                    options.add(OPTION_MESSAGES_FROM_USER);
+                    icons.add(R.drawable.msg_usersearch);
                 }
                 if (!isThreadChat() && chatMode != MODE_SCHEDULED && primaryMessage != null && primaryMessage.hasReplies() && currentChat.megagroup && primaryMessage.canViewThread()) {
                     items.add(LocaleController.formatPluralString("ViewReplies", primaryMessage.getRepliesCount()));
