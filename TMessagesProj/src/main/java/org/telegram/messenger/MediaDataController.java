@@ -3681,6 +3681,20 @@ public class MediaDataController extends BaseController {
     private boolean loadingMoreSearchMessages;
     private boolean loadingSearchLocal;
     private boolean loadedPredirectedSearchLocal;
+    private TLRPC.MessagesFilter chatSearchFilter = new TLRPC.TL_inputMessagesFilterEmpty();
+    private boolean chatSearchTextOnly;
+
+    public void setChatSearchFilter(TLRPC.MessagesFilter filter) {
+        chatSearchFilter = filter != null ? filter : new TLRPC.TL_inputMessagesFilterEmpty();
+    }
+
+    public void setChatSearchTextOnly(boolean value) {
+        chatSearchTextOnly = value;
+    }
+
+    private boolean isChatSearchTextMessage(MessageObject m) {
+        return m != null && m.messageOwner != null && m.messageOwner.action == null && m.isMediaEmpty();
+    }
 
     public void removeMessageFromResults(int id) {
         for (int i = 0; i < searchResultMessages.size(); ++i) {
@@ -3729,6 +3743,9 @@ public class MediaDataController extends BaseController {
         HashSet<Integer> messageIds = new HashSet<>();
         for (int i = 0; i < searchServerResultMessages.size(); ++i) {
             MessageObject m = searchServerResultMessages.get(i);
+            if (chatSearchTextOnly && !isChatSearchTextMessage(m)) {
+                continue;
+            }
             if ((!m.hasValidGroupId() || m.isPrimaryGroupMessage) && !messageIds.contains(m.getId())) {
                 MessageObject prev = null;
                 for (int j = 0; j < previousSearchResultMessages.size(); ++j) {
@@ -3749,6 +3766,9 @@ public class MediaDataController extends BaseController {
         }
         for (int i = 0; i < searchLocalResultMessages.size(); ++i) {
             MessageObject m = searchLocalResultMessages.get(i);
+            if (chatSearchTextOnly && !isChatSearchTextMessage(m)) {
+                continue;
+            }
             if (!messageIds.contains(m.getId())) {
                 MessageObject prev = null;
                 for (int j = 0; j < previousSearchResultMessages.size(); ++j) {
@@ -3812,6 +3832,9 @@ public class MediaDataController extends BaseController {
     }
 
     public int getSearchCount() {
+        if (chatSearchTextOnly) {
+            return searchResultMessages.size();
+        }
         if (searchServerResultMessages.isEmpty()) {
             return Math.max(Math.max(messagesSearchCount[0] + messagesSearchCount[1], messagesLocalSearchCount), searchServerResultMessages.size());
         }
@@ -3950,7 +3973,7 @@ public class MediaDataController extends BaseController {
                     req.saved_reaction.add(reaction.toTLReaction());
                     req.flags |= 8;
                 }
-                req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+                req.filter = chatSearchFilter;
                 mergeReqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     if (lastMergeDialogId == mergeDialogId) {
                         mergeReqId = 0;
@@ -3985,7 +4008,7 @@ public class MediaDataController extends BaseController {
         lastSearchChat = chat;
         lastReplyMessageId = replyMessageId;
         lastReaction = reaction;
-        req.limit = 21;
+        req.limit = chatSearchTextOnly ? 100 : 21;
         req.q = query != null ? query : "";
         req.offset_id = max_id;
         if (user != null) {
@@ -4035,7 +4058,7 @@ public class MediaDataController extends BaseController {
             req.saved_reaction.add(reaction.toTLReaction());
             req.flags |= 8;
         }
-        req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+        req.filter = chatSearchFilter;
         lastSearchQuery = query;
         long queryWithDialogFinal = queryWithDialog;
         String finalQuery = query;
