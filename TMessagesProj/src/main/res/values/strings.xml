@@ -1293,6 +1293,7 @@
     <string name="SearchFilterFiles">Files</string>
     <string name="SearchFilterMusic">Music</string>
     <string name="SearchFilterGifs">GIFs</string>
+    <string name="SearchFilterDeleted">Deleted messages</string>
     <string name="AccDescrSearchFilter">Filter messages by type</string>
     <string name="NoRecent">No recent</string>
     <string name="Message">Message</string>

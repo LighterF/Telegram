@@ -7940,6 +7940,104 @@ public class MessagesStorage extends BaseController {
         return ref.get();
     }
 
+    public interface DeletedMessagesCallback {
+        void onResult(ArrayList<MessageObject> messages, ArrayList<TLRPC.User> users, ArrayList<TLRPC.Chat> chats);
+    }
+
+    public void getDeletedMessages(long dialogId, int limit, DeletedMessagesCallback callback) {
+        if (callback == null) {
+            return;
+        }
+        storageQueue.postRunnable(() -> {
+            ArrayList<TLRPC.Message> rawMessages = new ArrayList<>();
+            ArrayList<MessageObject> messages = new ArrayList<>();
+            ArrayList<TLRPC.User> users = new ArrayList<>();
+            ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+            HashSet<Integer> seen = new HashSet<>();
+            ArrayList<Long> usersToLoad = new ArrayList<>();
+            ArrayList<Long> chatsToLoad = new ArrayList<>();
+            SQLiteCursor cursor = null;
+            try {
+                String[] tables = new String[]{"messages_v2", "messages_topics"};
+                for (int t = 0; t < tables.length && rawMessages.size() < limit; t++) {
+                    cursor = database.queryFinalized(String.format(Locale.US,
+                            "SELECT m.data, m.mid, m.date, m.replydata, m.out FROM %s m INNER JOIN deleted_messages_v1 d ON m.uid = d.uid AND m.mid = d.mid WHERE m.uid = %d ORDER BY m.mid DESC LIMIT %d",
+                            tables[t], dialogId, limit));
+                    while (cursor.next()) {
+                        NativeByteBuffer data = cursor.byteBufferValue(0);
+                        if (data == null) {
+                            continue;
+                        }
+                        try {
+                            TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                            if (message == null) {
+                                continue;
+                            }
+                            message.readAttachPath(data, getUserConfig().clientUserId);
+                            message.id = cursor.intValue(1);
+                            message.date = cursor.intValue(2);
+                            message.dialog_id = dialogId;
+                            message.out = cursor.intValue(4) != 0;
+                            if (!seen.add(message.id)) {
+                                continue;
+                            }
+                            addUsersAndChatsFromMessage(message, usersToLoad, chatsToLoad, null);
+                            if (message.reply_to != null && (message.reply_to.reply_to_msg_id != 0 || message.reply_to.reply_to_random_id != 0) && !cursor.isNull(3)) {
+                                NativeByteBuffer replyData = cursor.byteBufferValue(3);
+                                if (replyData != null) {
+                                    try {
+                                        message.replyMessage = TLRPC.Message.TLdeserialize(replyData, replyData.readInt32(false), false);
+                                        if (message.replyMessage != null) {
+                                            message.replyMessage.readAttachPath(replyData, getUserConfig().clientUserId);
+                                            addUsersAndChatsFromMessage(message.replyMessage, usersToLoad, chatsToLoad, null);
+                                        }
+                                    } finally {
+                                        replyData.reuse();
+                                    }
+                                }
+                            }
+                            rawMessages.add(message);
+                            if (rawMessages.size() >= limit) {
+                                break;
+                            }
+                        } finally {
+                            data.reuse();
+                        }
+                    }
+                    cursor.dispose();
+                    cursor = null;
+                }
+                if (!usersToLoad.isEmpty()) {
+                    getUsersInternal(usersToLoad, users);
+                }
+                if (!chatsToLoad.isEmpty()) {
+                    getChatsInternal(TextUtils.join(",", chatsToLoad), chats);
+                }
+                LongSparseArray<TLRPC.User> usersDict = new LongSparseArray<>();
+                for (int i = 0; i < users.size(); i++) {
+                    TLRPC.User user = users.get(i);
+                    usersDict.put(user.id, user);
+                }
+                LongSparseArray<TLRPC.Chat> chatsDict = new LongSparseArray<>();
+                for (int i = 0; i < chats.size(); i++) {
+                    TLRPC.Chat chat = chats.get(i);
+                    chatsDict.put(chat.id, chat);
+                }
+                for (int i = 0; i < rawMessages.size(); i++) {
+                    messages.add(new MessageObject(currentAccount, rawMessages.get(i), usersDict, chatsDict, true, true));
+                }
+            } catch (Exception e) {
+                checkSQLException(e);
+            } finally {
+                if (cursor != null) {
+                    cursor.dispose();
+                }
+            }
+            ArrayList<MessageObject> finalMessages = messages;
+            AndroidUtilities.runOnUIThread(() -> callback.onResult(finalMessages, users, chats));
+        });
+    }
+
     private TLRPC.Message getMessageInternal(long dialogId, long msgId) {
         SQLiteCursor cursor = null;
         TLRPC.Message result = null;
