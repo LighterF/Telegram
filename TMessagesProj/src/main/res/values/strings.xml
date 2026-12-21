@@ -11248,4 +11248,7 @@
     <string name="RoundVideoComposition">Composition</string>
     <string name="RoundVideoCompositionEnabled">Round video styling</string>
     <string name="RoundVideoCompositionInfo">Disable styling to record a plain square without outside-circle blur, dimming or Telegram overlays.</string>
+    <string name="RadioVoiceEffect">Radio</string>
+    <string name="RadioVoiceEffectOn">Radio effect on</string>
+    <string name="RadioVoiceEffectOff">Radio effect off</string>
 </resources>
