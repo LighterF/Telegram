@@ -1094,6 +1094,11 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     public short[] recordSamples = new short[1024];
     public long samplesCount;
 
+    private final RadioVoiceFx radioVoiceFx = new RadioVoiceFx();
+    private short[] radioVoiceFxBuffer;
+    private boolean radioVoiceFxStreamActive;
+    private volatile boolean radioVoiceEffectEnabled;
+
     private final Object sync = new Object();
 
     private ArrayList<ByteBuffer> recordBuffers = new ArrayList<>();
@@ -1125,6 +1130,24 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 int len = audioRecorder.read(buffer, buffer.capacity());
                 if (len > 0) {
                     buffer.limit(len);
+                    if (radioVoiceEffectEnabled) {
+                        int sampleCount = len / 2;
+                        if (radioVoiceFxBuffer == null || radioVoiceFxBuffer.length < sampleCount) {
+                            radioVoiceFxBuffer = new short[sampleCount];
+                        }
+                        if (!radioVoiceFxStreamActive) {
+                            radioVoiceFx.reset(sampleRate);
+                            radioVoiceFxStreamActive = true;
+                        }
+                        buffer.position(0);
+                        buffer.asShortBuffer().get(radioVoiceFxBuffer, 0, sampleCount);
+                        radioVoiceFx.process(radioVoiceFxBuffer, sampleCount);
+                        buffer.position(0);
+                        buffer.asShortBuffer().put(radioVoiceFxBuffer, 0, sampleCount);
+                        buffer.position(0);
+                    } else {
+                        radioVoiceFxStreamActive = false;
+                    }
                     double sum = 0;
                     try {
                         long newSamplesCount = samplesCount + len / 2;
@@ -1402,7 +1425,20 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         return localInstance;
     }
 
+    public boolean isRadioVoiceEffectEnabled() {
+        return radioVoiceEffectEnabled;
+    }
+
+    public void setRadioVoiceEffectEnabled(boolean enabled) {
+        if (radioVoiceEffectEnabled == enabled) {
+            return;
+        }
+        radioVoiceEffectEnabled = enabled;
+        MessagesController.getGlobalMainSettings().edit().putBoolean("radioVoiceEffect", enabled).apply();
+    }
+
     public MediaController() {
+        radioVoiceEffectEnabled = MessagesController.getGlobalMainSettings().getBoolean("radioVoiceEffect", false);
         recordQueue = new DispatchQueue("recordQueue");
         recordQueue.setPriority(Thread.MAX_PRIORITY);
         fileEncodingQueue = new DispatchQueue("fileEncodingQueue");
@@ -4692,6 +4728,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         recordStartTime = System.currentTimeMillis();
                         writtenFrame = 0;
                         samplesCount = 0;
+                        radioVoiceFxStreamActive = false;
                         fileBuffer.rewind();
                         audioRecorder.startRecording();
                         recordQueue.postRunnable(recordRunnable);
@@ -4779,6 +4816,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 recordReplyingTopMsg = replyToTopMsg;
                 recordReplyingStory = replyStory;
                 recordSendMessageChatArguments = sendMessageChatArguments;
+                radioVoiceFxStreamActive = false;
                 fileBuffer.rewind();
 
                 audioRecorder.startRecording();

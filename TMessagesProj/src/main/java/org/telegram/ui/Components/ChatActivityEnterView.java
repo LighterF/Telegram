@@ -47,6 +47,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
@@ -611,6 +612,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     public boolean emojiViewVisible;
     private boolean botKeyboardViewVisible;
     private TimerView recordTimerView;
+    private TextView radioEffectButton;
     private FrameLayout audioVideoButtonContainer;
     private boolean audioVideoButtonContainerForbidden;
     private ChatActivityEnterViewAnimatedIconView audioVideoSendButton;
@@ -9753,7 +9755,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         recordPanel.setVisibility(GONE);
         messageEditTextContainer.addView(recordPanel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DEFAULT_HEIGHT));
         recordPanel.setOnTouchListener((v, event) -> true);
-        recordPanel.addView(slideText = new SlideTextView(getContext()), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.NO_GRAVITY, 45, 0, 0, 0));
+        recordPanel.addView(slideText = new SlideTextView(getContext()), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.NO_GRAVITY, 45, 0, 66, 0));
 
         recordTimeContainer = new LinearLayout(getContext());
         recordTimeContainer.setOrientation(LinearLayout.HORIZONTAL);
@@ -9764,6 +9766,46 @@ public class ChatActivityEnterView extends FrameLayout implements
         recordTimeContainer.addView(recordTimerView = new TimerView(getContext()), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER_VERTICAL, 6, 0, 0, 0));
 
         recordPanel.addView(recordTimeContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER_VERTICAL));
+
+        radioEffectButton = new TextView(getContext());
+        radioEffectButton.setText(R.string.RadioVoiceEffect);
+        radioEffectButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        radioEffectButton.setTypeface(AndroidUtilities.bold());
+        radioEffectButton.setGravity(Gravity.CENTER);
+        radioEffectButton.setSingleLine(true);
+        radioEffectButton.setPadding(dp(8), 0, dp(8), 0);
+        radioEffectButton.setMinWidth(dp(48));
+        radioEffectButton.setFocusable(true);
+        radioEffectButton.setClickable(true);
+        radioEffectButton.setOnClickListener(v -> {
+            MediaController mediaController = MediaController.getInstance();
+            mediaController.setRadioVoiceEffectEnabled(!mediaController.isRadioVoiceEffectEnabled());
+            updateRadioEffectButton();
+        });
+        recordPanel.addView(radioEffectButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, dp(24), Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 6, 0));
+        updateRadioEffectButton();
+    }
+
+    private void updateRadioEffectButton() {
+        if (radioEffectButton == null) {
+            return;
+        }
+        boolean enabled = MediaController.getInstance().isRadioVoiceEffectEnabled();
+        radioEffectButton.setSelected(enabled);
+        radioEffectButton.setContentDescription(getString(enabled ? R.string.RadioVoiceEffectOn : R.string.RadioVoiceEffectOff));
+        radioEffectButton.setTextColor(enabled ? Color.WHITE : getThemedColor(Theme.key_chat_recordTime));
+        GradientDrawable background = new GradientDrawable();
+        background.setShape(GradientDrawable.RECTANGLE);
+        background.setCornerRadius(dp(12));
+        if (enabled) {
+            int color = getThemedColor(Theme.key_chat_recordedVoiceDot);
+            background.setColor(color);
+            background.setStroke(dp(1), color);
+        } else {
+            background.setColor(Color.TRANSPARENT);
+            background.setStroke(dp(1), getThemedColor(Theme.key_chat_recordTime));
+        }
+        radioEffectButton.setBackground(background);
     }
 
     @Override
@@ -10387,6 +10429,9 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
         if (recordTimerView != null) {
             recordTimerView.updateColors();
+        }
+        if (radioEffectButton != null) {
+            updateRadioEffectButton();
         }
         if (videoTimelineView != null) {
             videoTimelineView.updateColors();
